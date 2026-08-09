@@ -1,77 +1,29 @@
-1. 🏆 Competition Overview & Objective
-Competition Name: Pokémon TCG AI Battle Challenge
-Objective: Build an autonomous AI agent capable of playing the Pokémon Trading Card Game (TCG) against other submitted agents in a simulated environment.
-Core Task: At each turn or decision state, your agent receives an observation of the game state and available options, and must return the optimal decision index (card to play, energy to attach, attack to use, Pokémon to switch, etc.).
-2. 📜 Rules & Game Engine (cg Library)
-Game Engine (cg):
-The official simulation engine is written in optimized C++ and wrapped as a Python/C extension module (cg).
-It simulates full Pokémon TCG mechanics: active/bench Pokémon, energy attachments, evolution, card draws, prize cards, stadium effects, and special conditions (poison, burn, sleep, paralysis, confusion).
-Standard Game Rules:
-Deck Size: Exactly 60 cards per deck.
-Win Conditions:
-Take all 6 Prize Cards.
-Knock out the opponent's active Pokémon when they have no bench Pokémon remaining.
-Opponent is unable to draw a card at the start of their turn (deck-out).
-Turn Time Budget: Agents must make decisions within strict per-move time limits (~200ms recommended, hard limit enforced by Kaggle execution harness).
-Turn Actions:
-A single turn consists of multiple choice phases (SelectContext):
-Play Basic Pokémon to Bench.
-Evolve Pokémon (Stage 1 / Stage 2 / Mega ex).
-Attach Energy (once per turn).
-Play Trainer Cards (Items, Supporters, Tools, Stadiums).
-Retreat Active Pokémon.
-Use Pokémon Abilities.
-Declare an Attack (ends the turn).
-3. 📊 Datasets & Replay Files
-The competition provides multiple dataset resources:
+# PTCG AI Battle Challenge Kaggle Notebook
 
-Game Replays (pokemon-tcg-ai-battle-episodes):
-Contains real self-play and ladder battle logs released regularly (~5,000–35,000 episodes).
-Formatted as compressed JSON files (.json, .gz).
-Each episode contains full step-by-step game logs from start to finish, including choices made by winning and losing players.
-Card Database (pokemon-tcg-ai-battle):
-Over 1,267 unique cards across 19 expansions.
-Contains detailed stats for every card (HP, move damage, energy costs, retreat costs, weaknesses, special abilities).
-🎴 Card Pool Breakdown:
-Total Pokémon: 1,805 rows (958 Basic, 618 Stage 1, 229 Stage 2).
-Mega Pokémon ex: 54 unique high-stat Mega Pokémon.
-Trainers & Energy: 82 Items, 61 Supporters, 28 Tools, 26 Stadiums, 12 Special Energy, 8 Basic Energy.
-Common Deck Strategies: Mismagius-ex + Latias-ex + Munkidori + Scream Tail ex (Psychic Engine).
-4. 🧠 Feature Representation & Architecture (Our Pipeline)
-Our system (PTCGPolicyValueNet) converts raw engine states into vectorized neural inputs:
+This repository contains a Kaggle-ready notebook for **The Pokémon Company - PTCG AI Battle Challenge**. The notebook builds a complete Simulation Category agent package and includes a methodology summary that can be used as a starting point for the Strategy Category write-up.
 
-State Dimension (193-dim):
-Prize differential, hand size, deck counts, active HP percentages, bench counts, total energy count on both sides.
-Status effects (poisoned, burned, asleep, paralyzed, confused).
-Key card presence in hand/active/bench (One-hot & feature embeddings).
-SelectContext context type one-hot encodings.
-Action Dimension (48-dim):
-Option types (ATTACK, EVOLVE, ABILITY, PLAY, ATTACH, RETREAT, etc.).
-Target slot, in-play index, area type, special condition, card ID indicators.
-Total Input Feature Dimension: 241-dim (193 state + 48 action).
-5. 🥇 Evaluation & Leaderboard Mechanics
-Kaggle Ladder / ELO Rating:
-Submissions play continuous head-to-head matches against other participating agents on Kaggle.
-Agents are ranked via a dynamic ELO rating system.
-Internal Validation & Promotion Gate:
-Winner-Only Behavioral Cloning: Training excludes loser moves to prevent learning bad play styles.
-League Arena: Checkpoints play head-to-head matches locally against each other and historical baselines.
-Strict Dethroning Protocol: A candidate model can only overwrite best_model.pt if it plays a 100-game head-to-head match and satisfies:
-Win rate 
-≥
-55
-%
-≥55%
-Wilson Score 95% Confidence Interval lower bound 
->
-50
-%
->50%
-≥
-20
-≥20 decisive (non-draw) games.
-🔗 Key Links & References
-Official Competition Page: Kaggle - Pokémon TCG AI Battle (Access via Kaggle Competitions tab)
-Official Data Input Directory: /kaggle/input/pokemon-tcg-ai-battle
-Episode Replay Datasets: /kaggle/input/pokemon-tcg-ai-battle-episodes-*
-Baseline Repository / cg Library: Included in your competition dataset under ptcg-v2-agent.
+## Notebook
+
+- `ptcg_kaggle_competition_agent.ipynb` — recommended notebook for Kaggle submission development.
+- `ptcg_v4_tpu_training.ipynb` — previous experimental TPU training notebook kept for reference.
+
+## What the new notebook does
+
+1. Discovers mounted Kaggle datasets under `/kaggle/input` instead of depending on one fixed dataset slug.
+2. Copies the official `cg/` simulator package into the submission agent directory when present.
+3. Writes synchronized `deck.csv` and `deck.pkl` files for a 60-card fallback deck.
+4. Builds compact state/action features for every legal action.
+5. Optionally trains a PyTorch pairwise ranker from winner-only replay actions when replay episodes are attached.
+6. Writes a robust `main.py` agent with deterministic heuristic fallback if no neural weights are available.
+7. Packages `submission.tar.gz` and emits `strategy_summary.md` for competition documentation.
+
+## Kaggle usage
+
+1. Create a Kaggle notebook for the Simulation competition.
+2. Attach the competition dataset, the baseline/runtime dataset that contains `cg/`, and any public episode replay datasets.
+3. Upload or copy `ptcg_kaggle_competition_agent.ipynb` into Kaggle.
+4. Run all cells.
+5. Submit `/kaggle/working/submission.tar.gz` to the Simulation leaderboard.
+6. Use `/kaggle/working/agent/strategy_summary.md` as the first draft of the Strategy Category methodology, then add live validation results and analysis.
+
+The notebook is intentionally safe-by-default: even if episode parsing or neural training is skipped, the packaged agent still runs using heuristic action selection.
