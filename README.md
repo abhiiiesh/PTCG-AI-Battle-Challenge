@@ -1,77 +1,62 @@
-1. 🏆 Competition Overview & Objective
-Competition Name: Pokémon TCG AI Battle Challenge
-Objective: Build an autonomous AI agent capable of playing the Pokémon Trading Card Game (TCG) against other submitted agents in a simulated environment.
-Core Task: At each turn or decision state, your agent receives an observation of the game state and available options, and must return the optimal decision index (card to play, energy to attach, attack to use, Pokémon to switch, etc.).
-2. 📜 Rules & Game Engine (cg Library)
-Game Engine (cg):
-The official simulation engine is written in optimized C++ and wrapped as a Python/C extension module (cg).
-It simulates full Pokémon TCG mechanics: active/bench Pokémon, energy attachments, evolution, card draws, prize cards, stadium effects, and special conditions (poison, burn, sleep, paralysis, confusion).
-Standard Game Rules:
-Deck Size: Exactly 60 cards per deck.
-Win Conditions:
-Take all 6 Prize Cards.
-Knock out the opponent's active Pokémon when they have no bench Pokémon remaining.
-Opponent is unable to draw a card at the start of their turn (deck-out).
-Turn Time Budget: Agents must make decisions within strict per-move time limits (~200ms recommended, hard limit enforced by Kaggle execution harness).
-Turn Actions:
-A single turn consists of multiple choice phases (SelectContext):
-Play Basic Pokémon to Bench.
-Evolve Pokémon (Stage 1 / Stage 2 / Mega ex).
-Attach Energy (once per turn).
-Play Trainer Cards (Items, Supporters, Tools, Stadiums).
-Retreat Active Pokémon.
-Use Pokémon Abilities.
-Declare an Attack (ends the turn).
-3. 📊 Datasets & Replay Files
-The competition provides multiple dataset resources:
+# PTCG AI Battle Challenge — V40.1 TPU Hybrid RL Notebook
 
-Game Replays (pokemon-tcg-ai-battle-episodes):
-Contains real self-play and ladder battle logs released regularly (~5,000–35,000 episodes).
-Formatted as compressed JSON files (.json, .gz).
-Each episode contains full step-by-step game logs from start to finish, including choices made by winning and losing players.
-Card Database (pokemon-tcg-ai-battle):
-Over 1,267 unique cards across 19 expansions.
-Contains detailed stats for every card (HP, move damage, energy costs, retreat costs, weaknesses, special abilities).
-🎴 Card Pool Breakdown:
-Total Pokémon: 1,805 rows (958 Basic, 618 Stage 1, 229 Stage 2).
-Mega Pokémon ex: 54 unique high-stat Mega Pokémon.
-Trainers & Energy: 82 Items, 61 Supporters, 28 Tools, 26 Stadiums, 12 Special Energy, 8 Basic Energy.
-Common Deck Strategies: Mismagius-ex + Latias-ex + Munkidori + Scream Tail ex (Psychic Engine).
-4. 🧠 Feature Representation & Architecture (Our Pipeline)
-Our system (PTCGPolicyValueNet) converts raw engine states into vectorized neural inputs:
+This repository is focused on building a competitive Kaggle agent for **The Pokémon Company - PTCG AI Battle Challenge**. The current primary notebook is a V40.1-style hybrid reinforcement-learning/self-play pipeline designed to protect the best known model while iterating toward stronger leaderboard scores.
 
-State Dimension (193-dim):
-Prize differential, hand size, deck counts, active HP percentages, bench counts, total energy count on both sides.
-Status effects (poisoned, burned, asleep, paralyzed, confused).
-Key card presence in hand/active/bench (One-hot & feature embeddings).
-SelectContext context type one-hot encodings.
-Action Dimension (48-dim):
-Option types (ATTACK, EVOLVE, ABILITY, PLAY, ATTACH, RETREAT, etc.).
-Target slot, in-play index, area type, special condition, card ID indicators.
-Total Input Feature Dimension: 241-dim (193 state + 48 action).
-5. 🥇 Evaluation & Leaderboard Mechanics
-Kaggle Ladder / ELO Rating:
-Submissions play continuous head-to-head matches against other participating agents on Kaggle.
-Agents are ranked via a dynamic ELO rating system.
-Internal Validation & Promotion Gate:
-Winner-Only Behavioral Cloning: Training excludes loser moves to prevent learning bad play styles.
-League Arena: Checkpoints play head-to-head matches locally against each other and historical baselines.
-Strict Dethroning Protocol: A candidate model can only overwrite best_model.pt if it plays a 100-game head-to-head match and satisfies:
-Win rate 
-≥
-55
-%
-≥55%
-Wilson Score 95% Confidence Interval lower bound 
->
-50
-%
->50%
-≥
-20
-≥20 decisive (non-draw) games.
-🔗 Key Links & References
-Official Competition Page: Kaggle - Pokémon TCG AI Battle (Access via Kaggle Competitions tab)
-Official Data Input Directory: /kaggle/input/pokemon-tcg-ai-battle
-Episode Replay Datasets: /kaggle/input/pokemon-tcg-ai-battle-episodes-*
-Baseline Repository / cg Library: Included in your competition dataset under ptcg-v2-agent.
+## Primary objective
+
+Our goal is to move beyond the current 200–400 ELO band, recover and exceed the prior 464.2 ELO benchmark, and iterate toward the current top public leaderboard cluster. Based on the screenshot provided on 2026-08-09, the visible leaders are roughly 1134–1224 ELO with rank 1 at 1223.7, so 1200+ is the benchmark to chase. A 1200 ELO result cannot be guaranteed from offline code alone; it requires repeated Kaggle submissions, replay ingestion, arena validation, and controlled tuning.
+
+## Notebooks
+
+- `ptcg_v40_1_tpu_hybrid_rl.ipynb` — **recommended current notebook**. It documents the V40.1 competition plan and contains the TPU training, winner-only behavioural cloning, dual-head policy/value network, rich Monte Carlo returns, prioritized self-play/KL distillation, league arena, Wilson confidence promotion gate, and submission packaging flow.
+- `ptcg_v4_tpu_training.ipynb` — previous experimental notebook retained as a baseline/reference snapshot.
+
+## V40.1 pipeline
+
+```text
+Replay Episodes ──> Winner-Only Behavioral Cloning
+                         │
+                         ▼
+               Dual-Head PTCGPolicyValueNet
+               (Policy Head + Value Head)
+                         │
+                         ▼
+          70/30 Self-Play + KL Distillation
+          (hard pairs + search distributions)
+                         │
+                         ▼
+        League Arena + Wilson CI Promotion Gate
+                         │
+                         ▼
+               Protected best_model.pt
+```
+
+## What the notebook is built to do
+
+1. Locate and copy the official `cg/` game-engine package from mounted Kaggle inputs.
+2. Build and package a legal 60-card deck for the agent.
+3. Parse public replay episodes and keep winner-only action examples.
+4. Train a dual-head `PTCGPolicyValueNet` with policy ranking loss and SmoothL1 value loss.
+5. Use rich Monte Carlo returns that include discount, prize advantage, board advantage, and tempo signals.
+6. Generate hard self-play/KL distillation data with fixed candidate shapes to reduce TPU/XLA recompilation stalls.
+7. Run a local league arena and only promote candidates that pass the direct head-to-head Wilson confidence gate.
+8. Discover prior model artifacts from `/kaggle/input`, `/kaggle/working`, or the repository using `best_model.pt`, `best_model.net`, `policy_net.pt`, and `prev_policy_net.pt` names.
+9. Package `main.py`, `deck.csv`, `deck.pkl`, `policy_net.pt`, and the `cg/` runtime into `submission.tar.gz`.
+
+## Required from your side
+
+| Input | Why it matters | Required? |
+|---|---|---|
+| Kaggle competition dataset `pokemon-tcg-ai-battle` | Card data and environment assets | Yes |
+| Public runtime dataset [`abhiiiish/ptcg-v2-agent`](https://www.kaggle.com/datasets/abhiiiish/ptcg-v2-agent) | Required compiled game simulator runtime (`cg/`) | Yes |
+| Public replay dataset [`kaggle/pokemon-tcg-ai-battle-episodes-2026-08-08`](https://www.kaggle.com/datasets/kaggle/pokemon-tcg-ai-battle-episodes-2026-08-08) or newer | Main training signal for winner-only BC and hard-negative mining | Strongly recommended |
+| Previous champion model (`best_model.pt`, `best_model.net`, `policy_net.pt`, or `prev_policy_net.pt`) | Allows cross-session champion protection instead of restarting from scratch | Strongly recommended |
+| Kaggle TPU v5e-8 session | Needed for practical neural-network training speed | Recommended |
+| Live Kaggle leaderboard results after each submission | Required to decide whether to adjust blend, deck, search, or promotion thresholds | Yes for final tuning |
+
+## Recommended execution plan
+
+1. Run `ptcg_v40_1_tpu_hybrid_rl.ipynb` unchanged for Phase 1 baseline verification.
+2. Confirm self-play is not collapsing into draws and that the Wilson promotion gate blocks regressions.
+3. Submit the packaged model and record live ELO/win-rate behavior.
+4. Only after a protected baseline is established, run one controlled change at a time: 50/50 blend, then 20/80 blend, larger replay windows, richer hard-negative mining, and finally tighter MCTS/search budgets.
